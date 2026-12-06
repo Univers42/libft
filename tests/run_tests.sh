@@ -51,6 +51,21 @@ have_leaks=0
 [ $have_vg -eq 0 ] && [ "$(uname -s)" = Darwin ] \
 	&& command -v leaks >/dev/null 2>&1 && have_leaks=1
 
+# leaks(1) from Xcode 16 (macOS 15, the GitHub runners) returns once its
+# report is written but leaves the inspected process suspended at exit, never
+# reaped. Nothing local notices; the CI runner's orphan cleanup at job end
+# waits on them until the job timeout. The report names the target's pid
+# ("Process N: ..."): resume it, then kill it. macOS 27's leaks reaps it
+# itself, and the pid is then gone, so this is a no-op there.
+reap_leaks_target() { # $1=leaks report
+	local pid
+	pid=$(sed -n 's/^Process \([0-9][0-9]*\):.*/\1/p' "$1" | head -1)
+	[ -n "$pid" ] || return 0
+	kill -CONT "$pid" 2>/dev/null
+	kill -KILL "$pid" 2>/dev/null
+	return 0
+}
+
 # Run a freshly-built binary, retrying transient exec failures. rc 126/127 =
 # ETXTBSY / "text file busy": some linkers briefly keep the output file open, so
 # exec'ing it immediately can race. We also build via temp+mv (below) to avoid
@@ -127,6 +142,7 @@ for src in "${TESTS[@]}"; do
 		else
 			cV="${RED}LEAK/UB${RST}"; st="bad"
 		fi
+		reap_leaks_target "$OUT_DIR/$name.leaks"
 	else
 		cV="${YEL}skip${RST}"
 	fi

@@ -127,20 +127,8 @@ jobs:
           make CC="$CC" all
           test -s build/lib/libft.a
 
-      - name: DIAG (temporary) processes before the suite
-        if: runner.os == 'macOS'
-        run: ps -axo user,pid,ppid,stat,etime,command > "$RUNNER_TEMP/ps-before.txt"
-
       - name: Unit + leak suite (libc vs ft_malloc, valgrind)
         run: bash tests/run_tests.sh all
-
-      - name: DIAG (temporary) processes after the suite
-        if: always() && runner.os == 'macOS'
-        run: |
-          mkdir -p build/test/out
-          cp "$RUNNER_TEMP/ps-before.txt" build/test/out/zz-ps-before.txt || :
-          ps -axo user,pid,ppid,stat,etime,command > build/test/out/zz-ps-after.txt
-          exit 1
 
       - name: Upload logs on failure
         if: failure()

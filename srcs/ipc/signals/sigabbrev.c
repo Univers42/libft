@@ -24,6 +24,18 @@
 
 #include "trap.h"
 
+/*
+** Darwin hides SIGWINCH and SIGIO under -D_POSIX_C_SOURCE (they are not
+** POSIX), and setting _DARWIN_C_SOURCE here clashes with headers already
+** read through trap.h. The numbers are Darwin's fixed ABI (sys/signal.h).
+*/
+#if defined(__APPLE__) && !defined(SIGWINCH)
+# define SIGWINCH 28
+#endif
+#if defined(__APPLE__) && !defined(SIGIO)
+# define SIGIO 23
+#endif
+
 typedef struct s_sigabbrev
 {
 	int			num;

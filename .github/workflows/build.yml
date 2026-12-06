@@ -22,11 +22,18 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     strategy:
-      # One leg failing must not hide the state of the other three.
+      # One leg failing must not hide the state of the others.
       fail-fast: false
       matrix:
         os: [ubuntu-22.04, ubuntu-24.04]
         cc: [gcc, clang]
+        # Apple ships one compiler (gcc is an alias for clang) and two
+        # architectures; both are first-class targets.
+        include:
+          - os: macos-15
+            cc: clang
+          - os: macos-15-intel
+            cc: clang
 
     env:
       CC: ${{ matrix.cc }}
@@ -65,6 +72,7 @@ jobs:
           echo "ft_malloc at $(git -C srcs/memory/ft_malloc rev-parse --short HEAD)"
 
       - name: Install toolchain
+        if: runner.os == 'Linux'
         run: |
           set -eux
           for attempt in 1 2 3; do
@@ -81,7 +89,7 @@ jobs:
         run: |
           "$CC" --version | head -1
           make --version | head -1
-          ar --version | head -1
+          ar --version 2>/dev/null | head -1 || echo "ar: BSD ar"
           (llvm-ar --version | head -2) || echo "llvm-ar: absent"
           valgrind --version || true
 
@@ -119,8 +127,20 @@ jobs:
           make CC="$CC" all
           test -s build/lib/libft.a
 
+      - name: DIAG (temporary) processes before the suite
+        if: runner.os == 'macOS'
+        run: ps -axo user,pid,ppid,stat,etime,command > "$RUNNER_TEMP/ps-before.txt"
+
       - name: Unit + leak suite (libc vs ft_malloc, valgrind)
         run: bash tests/run_tests.sh all
+
+      - name: DIAG (temporary) processes after the suite
+        if: always() && runner.os == 'macOS'
+        run: |
+          mkdir -p build/test/out
+          cp "$RUNNER_TEMP/ps-before.txt" build/test/out/zz-ps-before.txt || :
+          ps -axo user,pid,ppid,stat,etime,command > build/test/out/zz-ps-after.txt
+          exit 1
 
       - name: Upload logs on failure
         if: failure()

@@ -5,7 +5,8 @@
 #   1. exit code 0 in the libc build   (all checks passed)
 #   2. exit code 0 in the ft build      (all checks passed AND 0 bytes leaked)
 #   3. libc stdout == ft stdout         (functional equivalence: same results)
-#   4. valgrind clean on the libc build (libc-side leak/UB oracle)
+#   4. leak oracle clean on the libc build: valgrind, or on Darwin (no
+#      valgrind) Apple's leaks --atExit
 # Usage:  tests/run_tests.sh <all | test_name>
 # ===========================================================================
 set -u
@@ -32,7 +33,10 @@ mkdir -p "$BIN_DIR" "$OUT_DIR"
 
 # ---- pick tests --------------------------------------------------------------
 if [ "$SEL" = "all" ]; then
-	mapfile -t TESTS < <(find "$UNIT_DIR" -name 'test_*.c' | sort)
+	# A read loop, not mapfile: macOS ships bash 3.2, which has no mapfile.
+	TESTS=()
+	while IFS= read -r f; do TESTS+=("$f"); done \
+		< <(find "$UNIT_DIR" -name 'test_*.c' | sort)
 else
 	f="$UNIT_DIR/${SEL%.c}.c"
 	[ -f "$f" ] || { echo "${RED}no such test: $SEL${RST} (looked for $f)"; exit 2; }
@@ -41,6 +45,26 @@ fi
 [ "${#TESTS[@]}" -gt 0 ] || { echo "${RED}no tests found in $UNIT_DIR${RST}"; exit 2; }
 
 have_vg=0; command -v valgrind >/dev/null 2>&1 && have_vg=1
+# leaks(1) can only read a process that carries get-task-allow, so each binary
+# is ad-hoc re-signed with it first; unsigned, it reports "not debuggable".
+have_leaks=0
+[ $have_vg -eq 0 ] && [ "$(uname -s)" = Darwin ] \
+	&& command -v leaks >/dev/null 2>&1 && have_leaks=1
+
+# leaks(1) from Xcode 16 (macOS 15, the GitHub runners) returns once its
+# report is written but leaves the inspected process suspended at exit, never
+# reaped. Nothing local notices; the CI runner's orphan cleanup at job end
+# waits on them until the job timeout. The report names the target's pid
+# ("Process N: ..."): resume it, then kill it. macOS 27's leaks reaps it
+# itself, and the pid is then gone, so this is a no-op there.
+reap_leaks_target() { # $1=leaks report
+	local pid
+	pid=$(sed -n 's/^Process \([0-9][0-9]*\):.*/\1/p' "$1" | head -1)
+	[ -n "$pid" ] || return 0
+	kill -CONT "$pid" 2>/dev/null
+	kill -KILL "$pid" 2>/dev/null
+	return 0
+}
 
 # Run a freshly-built binary, retrying transient exec failures. rc 126/127 =
 # ETXTBSY / "text file busy": some linkers briefly keep the output file open, so
@@ -66,7 +90,7 @@ make -s CC="$CC" BUILD_DIR=build/test/libc FTM_SRCS= EXTRA_CFLAGS=-DXALLOC_NO_CO
 
 pass=0; fail=0; FAILED=()
 
-printf '\n%-22s %-7s %-7s %-7s %-9s\n' "TEST" "libc" "ft" "diff" "valgrind"
+printf '\n%-22s %-7s %-7s %-7s %-9s\n' "TEST" "libc" "ft" "diff" "leaks"
 printf '%.0s─' {1..58}; echo
 
 for src in "${TESTS[@]}"; do
@@ -110,6 +134,15 @@ for src in "${TESTS[@]}"; do
 		else
 			cV="${RED}LEAK/UB${RST}"; st="bad"
 		fi
+	elif [ $have_leaks -eq 1 ]; then
+		codesign -s - -f --entitlements "$HARNESS/get-task-allow.plist" \
+			"$bl" >/dev/null 2>&1
+		if leaks --atExit -- "$bl" >"$OUT_DIR/$name.leaks" 2>&1; then
+			cV="${GRN}clean${RST}"
+		else
+			cV="${RED}LEAK/UB${RST}"; st="bad"
+		fi
+		reap_leaks_target "$OUT_DIR/$name.leaks"
 	else
 		cV="${YEL}skip${RST}"
 	fi

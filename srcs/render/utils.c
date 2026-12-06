@@ -15,6 +15,13 @@
 #include <unistd.h>
 #include <sys/time.h>
 
+/*
+** Both effects print through ft_printf, so they flush ft_printf's own stdout
+** buffer (ft_fflush), not the C library's: fflush(stdout) left each frame in
+** the libft buffer, invisible until the next newline. Delays are in
+** milliseconds; they used to be passed to sleep(), so a 35 ms typewriter
+** waited 35 s per character.
+*/
 void	ft_typewriter_effect(const char *text, int delay_ms)
 {
 	int	i;
@@ -25,8 +32,8 @@ void	ft_typewriter_effect(const char *text, int delay_ms)
 	while (text[i])
 	{
 		ft_printf("%c", text[i]);
-		fflush(stdout);
-		sleep(delay_ms * 1);
+		ft_fflush(STDOUT_FILENO);
+		usleep((useconds_t)delay_ms * 1000);
 		i++;
 	}
 }
@@ -43,11 +50,11 @@ void	ft_print_loading_spinner(int duration_ms)
 	while (elapsed < duration_ms)
 	{
 		ft_printf("\r%c", spinner[frame % 4]);
-		fflush(stdout);
-		sleep(1);
+		ft_fflush(STDOUT_FILENO);
+		usleep(100000);
 		elapsed += 100;
 		frame++;
 	}
 	ft_printf("\r \r");
-	fflush(stdout);
+	ft_fflush(STDOUT_FILENO);
 }

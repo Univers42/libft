@@ -28,7 +28,11 @@ void	free_tab(char **tab)
 	fn_free(tab);
 }
 
-#ifndef POSIXLY_CORRECT
+/*
+** /proc/self/stat exists only on Linux; elsewhere (Darwin, the BSDs) the
+** getpid() branch is the only one that can work.
+*/
+#if !defined(POSIXLY_CORRECT) && defined(__linux__)
 
 char	*xgetpid(void)
 {

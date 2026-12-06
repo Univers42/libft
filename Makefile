@@ -67,7 +67,10 @@ ARFLAGS := rcs
 # resolve a leak or crash inside libft to file:line instead of just the
 # function name. Kept on the base CFLAGS so it applies whether or not the
 # ft_malloc submodule is present.
-CFLAGS = -Wall -Wextra -Werror -D_POSIX_C_SOURCE=200809L -DMINISHELL_DEBUG_PROMPT=1 -std=c99 -O3 -g
+# -gdwarf-4, not the compiler's default: clang 14 (Ubuntu 22.04) emits DWARF 5,
+# whose forms valgrind 3.18 (also 22.04) cannot read, and every valgrind run
+# on a binary linked against libft.a failed from the commit that added -g.
+CFLAGS = -Wall -Wextra -Werror -D_POSIX_C_SOURCE=200809L -DMINISHELL_DEBUG_PROMPT=1 -std=c99 -O3 -gdwarf-4
 
 # ---------------------------------------------------------------------------- #
 # LTO, decided by PROBE rather than by compiler name.                          #
@@ -118,8 +121,12 @@ LTO_TRY := -flto
 # what lets a plain GNU ar index them. Only worth asking for when we are NOT
 # archiving with llvm-ar (which reads pure bitcode natively). GCC has supported
 # it for years; clang only since 17 — hence the probe, not an ifeq on CC.
+# Apple clang rejects the flag outright, and needs none: ld64 reads bitcode
+# archive members natively, so a plain -flto archive links for every consumer.
 ifeq ($(AR),ar)
+ifneq ($(shell uname -s),Darwin)
 LTO_TRY += -ffat-lto-objects
+endif
 endif
 
 # compile -> archive -> ranlib -> link TWICE, with -Werror so a flag that

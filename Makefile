@@ -67,7 +67,10 @@ ARFLAGS := rcs
 # resolve a leak or crash inside libft to file:line instead of just the
 # function name. Kept on the base CFLAGS so it applies whether or not the
 # ft_malloc submodule is present.
-CFLAGS = -Wall -Wextra -Werror -D_POSIX_C_SOURCE=200809L -DMINISHELL_DEBUG_PROMPT=1 -std=c99 -O3 -g
+# -gdwarf-4, not the compiler's default: clang 14 (Ubuntu 22.04) emits DWARF 5,
+# whose forms valgrind 3.18 (also 22.04) cannot read, and every valgrind run
+# on a binary linked against libft.a failed from the commit that added -g.
+CFLAGS = -Wall -Wextra -Werror -D_POSIX_C_SOURCE=200809L -DMINISHELL_DEBUG_PROMPT=1 -std=c99 -O3 -gdwarf-4
 
 # ---------------------------------------------------------------------------- #
 # LTO, decided by PROBE rather than by compiler name.                          #

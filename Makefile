@@ -118,8 +118,12 @@ LTO_TRY := -flto
 # what lets a plain GNU ar index them. Only worth asking for when we are NOT
 # archiving with llvm-ar (which reads pure bitcode natively). GCC has supported
 # it for years; clang only since 17 — hence the probe, not an ifeq on CC.
+# Apple clang rejects the flag outright, and needs none: ld64 reads bitcode
+# archive members natively, so a plain -flto archive links for every consumer.
 ifeq ($(AR),ar)
+ifneq ($(shell uname -s),Darwin)
 LTO_TRY += -ffat-lto-objects
+endif
 endif
 
 # compile -> archive -> ranlib -> link TWICE, with -Werror so a flag that

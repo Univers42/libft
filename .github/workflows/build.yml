@@ -127,23 +127,20 @@ jobs:
           make CC="$CC" all
           test -s build/lib/libft.a
 
+      - name: DIAG (temporary) processes before the suite
+        if: runner.os == 'macOS'
+        run: ps -axo user,pid,ppid,stat,etime,command > "$RUNNER_TEMP/ps-before.txt"
+
       - name: Unit + leak suite (libc vs ft_malloc, valgrind)
         run: bash tests/run_tests.sh all
 
-      - name: DIAG (temporary) what does the post step wait on
+      - name: DIAG (temporary) processes after the suite
         if: always() && runner.os == 'macOS'
-        timeout-minutes: 5
         run: |
-          t() { perl -e 'alarm 30; exec @ARGV' "$@"; echo "rc=$? :: $*"; }
-          echo "== processes of $(id -un)"; ps -axo user,pid,ppid,stat,etime,command | awk -v u="$(id -un)" '$1==u'
-          echo "== local git config"; git config --local --list
-          t git config --local --name-only --get-regexp 'core\.sshCommand'
-          t git submodule foreach --recursive "git config --local --name-only --get-regexp 'core\.sshCommand' || :"
-          t git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader'
-          t git submodule foreach --recursive "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' || :"
-          t git config --local --name-only --get-regexp '^includeIf\.gitdir:'
-          t git submodule foreach --recursive "git config --local --name-only --get-regexp '^includeIf\.gitdir:' || :"
-          echo "== after"; ps -axo user,pid,ppid,stat,etime,command | awk -v u="$(id -un)" '$1==u'
+          mkdir -p build/test/out
+          cp "$RUNNER_TEMP/ps-before.txt" build/test/out/zz-ps-before.txt || :
+          ps -axo user,pid,ppid,stat,etime,command > build/test/out/zz-ps-after.txt
+          exit 1
 
       - name: Upload logs on failure
         if: failure()
